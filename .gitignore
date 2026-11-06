@@ -1,0 +1,9 @@
+# Python bytecode cache
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+fyp-prototype/
+
+# Generated screenshots (FYP_SHOTS=1 capture mode)
+shots/
