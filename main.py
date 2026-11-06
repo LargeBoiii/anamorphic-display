@@ -29,8 +29,10 @@ The first condition is a sinusoid with closed-form roots:
     psi    = phi +- acos(-C/R),   R = sqrt(A^2 + B^2)
 
 The distortion is recomputed every frame while the model spins (the closed
-form makes this cheap). It is always derived for the fixed eye E: moving
-the camera never changes the anamorphic transform.
+form makes this cheap). In the 3D preview it is always derived for the
+fixed eye E: moving the camera never changes the anamorphic transform.
+In real-mirror mode the eye itself is movable, and the transform is
+recomputed for the current viewer position.
 
 Controls
 --------
@@ -46,7 +48,9 @@ Controls
   M             toggle real-mirror mode: paint only, for a physical
                 chrome cylinder standing on the screen. [ ] zoom the
                 painting, arrow keys nudge it, R resets it, F flips it
-                180 deg (view from the top edge, away from the keyboard)
+                180 deg, IJKL move the viewing eye in the screen plane,
+                U/O raise/lower the eye, H resets it to the design
+                viewpoint
   ESC           quit
 """
 
@@ -57,6 +61,7 @@ import time
 import pyray as pr
 
 from models import load_models
+from pose import ManualPoseProvider, world_to_screen
 
 # Guard against running with an old/unrelated pyray binding: this project
 # needs raylib 6 (venv: fyp-prototype/bin/python main.py).
@@ -509,6 +514,15 @@ def main():
     real_off = [0.0, 0.0]
     real_flip = True
 
+    # viewer pose: the eye the anamorphosis is currently computed for.
+    # Movable in real-mirror mode; `pose` is the future head-tracker
+    # integration point (a camera provider implements the same interface)
+    pose = ManualPoseProvider(EYE, MIRROR_R)
+    data_eye = EYE
+    real_s = 0.0
+    real_cx = 0.0
+    real_cy = 0.0
+
     # optional capture mode: FYP_SHOTS=1 renders every model for a moment
     # from the design viewpoint and saves a screenshot of each
     shots = os.environ.get("FYP_SHOTS")
@@ -544,8 +558,8 @@ def main():
                 spin = 0.0
                 angle = yaw0
                 spin_paused = True  # show the base pose; SPACE resumes the spin
-                data = compute_anamorphic(mesh, EYE, MIRROR_R, MIRROR_H,
-                                          angle)
+                data = compute_anamorphic(mesh, data_eye, MIRROR_R,
+                                          MIRROR_H, angle)
                 pr.set_window_title(
                     f"FYP: cylindrical-mirror anamorphosis - {mesh.name}")
                 print(f"model -> '{mesh.name}' ({len(mesh.vertices)} verts, "
@@ -555,12 +569,17 @@ def main():
             if real_mode:
                 real_scale = fit_real_scale(data)
                 real_off = [0.0, 0.0]
+                peye = pose.get_eye()
                 print(f"real-mirror mode: scale {real_scale:.0f} px/unit, "
                       f"footprint radius {MIRROR_R * real_scale:.0f} px, "
-                      f"eye {EYE[2] * real_scale:.0f} px in front, "
-                      f"{EYE[1] * real_scale:.0f} px above the screen")
+                      f"eye {peye[2] * real_scale:.0f} px in front, "
+                      f"{peye[1] * real_scale:.0f} px above the screen")
             else:
                 camera.reset()
+                if data_eye != EYE:  # 3D preview always shows the fixed eye
+                    data_eye = EYE
+                    data = compute_anamorphic(mesh, data_eye, MIRROR_R,
+                                              MIRROR_H, angle)
         if real_mode:
             if pr.is_key_pressed(pr.KEY_LEFT_BRACKET):
                 real_scale *= 0.95
@@ -580,24 +599,36 @@ def main():
                 real_off = [0.0, 0.0]
             if pr.is_key_pressed(pr.KEY_F):
                 real_flip = not real_flip
+
+            # move the viewing eye (screen-plane steps so the marker moves
+            # the way the keys feel, whatever the flip) and recompute the
+            # painting whenever the eye changed
+            real_s = real_scale * (-1.0 if real_flip else 1.0)
+            real_cx = pr.get_screen_width() / 2.0 + real_off[0]
+            real_cy = pr.get_screen_height() / 2.0 + real_off[1]
+            pose.update(real_s, real_cx, real_cy)
+            eye = pose.get_eye()
+            if eye is not None and any(
+                    abs(a - b) > 1e-4 for a, b in zip(eye, data_eye)):
+                data_eye = eye
+                data = compute_anamorphic(mesh, data_eye, MIRROR_R,
+                                          MIRROR_H, angle)
         if not spin_paused:
             spin += pr.get_frame_time() * SPIN_DEG_S
             new_angle = yaw0 + math.radians(spin)
             if abs(new_angle - angle) > 1e-9:
                 angle = new_angle
-                data = compute_anamorphic(mesh, EYE, MIRROR_R, MIRROR_H,
-                                          angle)
+                data = compute_anamorphic(mesh, data_eye, MIRROR_R,
+                                          MIRROR_H, angle)
 
         pr.begin_drawing()
         if real_mode:
             # ---- real-mirror mode: only the anamorphic painting, sized so
             # the empty centre matches the physical cylinder on the screen
             pr.clear_background((10, 12, 16, 255))
-            sw = pr.get_screen_width()
-            sh = pr.get_screen_height()
-            cx = sw / 2.0 + real_off[0]
-            cy = sh / 2.0 + real_off[1]
-            s = real_scale * (-1.0 if real_flip else 1.0)
+            cx = real_cx
+            cy = real_cy
+            s = real_s
             for p1, p2, p3, color in data["floor_tris"]:
                 pr.draw_triangle((cx + p1[0] * s, cy + p1[2] * s),
                                  (cx + p2[0] * s, cy + p2[2] * s),
@@ -616,6 +647,19 @@ def main():
                          (80, 96, 118, 255))
             pr.draw_line(int(cx), int(cy - 14), int(cx), int(cy + 14),
                          (80, 96, 118, 255))
+
+            # target marker: where the viewer's head must sit in the
+            # screen plane (height shown in the HUD); yellow to match the
+            # design-viewpoint dot of the 3D preview
+            eye_px, eye_py = world_to_screen(data_eye, s, cx, cy)
+            pr.draw_circle_lines(int(eye_px), int(eye_py), 12,
+                                 (255, 214, 51, 255))
+            pr.draw_circle(int(eye_px), int(eye_py), 2.0,
+                           (255, 214, 51, 255))
+            pr.draw_line(int(eye_px - 18), int(eye_py),
+                         int(eye_px + 18), int(eye_py), (255, 214, 51, 255))
+            pr.draw_line(int(eye_px), int(eye_py - 18),
+                         int(eye_px), int(eye_py + 18), (255, 214, 51, 255))
             pr.draw_fps(10, 10)
             pr.draw_text("REAL-MIRROR MODE (M returns to the 3D preview)",
                          10, 34, 18, (255, 214, 51, 255))
@@ -625,15 +669,20 @@ def main():
                          f"cylinder on the centre circle",
                          10, 54, 18, (200, 205, 215, 255))
             pr.draw_text(f"scale {real_scale:.0f} px/unit | [ ] zoom | "
-                         f"arrows nudge | R reset | F flip",
+                         f"arrows nudge | R reset | F flip | IJKL eye | "
+                         f"U/O height | H reset eye",
                          10, 74, 18, (200, 205, 215, 255))
             pr.draw_text(f"mirror footprint radius {footprint:.0f} px",
                          10, 94, 18, (200, 205, 215, 255))
-            pr.draw_text(f"eye: {EYE[2] * s:.0f} px in front, "
-                         f"{EYE[1] * s:.0f} px above screen centre",
+            pr.draw_text(f"eye (world): x {data_eye[0]:+.2f}  "
+                         f"z {data_eye[2]:+.2f}  y {data_eye[1]:+.2f}",
                          10, 114, 18, (200, 205, 215, 255))
+            pr.draw_text(f"put head at {eye_px:.0f}, {eye_py:.0f} px | "
+                         f"height {data_eye[1] * real_scale:.0f} px above "
+                         f"screen",
+                         10, 134, 18, (255, 214, 51, 255))
             pr.draw_text(f"model: {mesh.name} | SPACE spin | 1-6 model",
-                         10, 134, 18, (200, 205, 215, 255))
+                         10, 154, 18, (200, 205, 215, 255))
         else:
             pr.clear_background((17, 19, 24, 255))
             pr.begin_mode_3d(camera.camera3d())
