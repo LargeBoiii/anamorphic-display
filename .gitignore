@@ -7,3 +7,6 @@ fyp-prototype/
 
 # Generated screenshots (FYP_SHOTS=1 capture mode)
 shots/
+
+#chat logs for fyp report
+chat_logs/
