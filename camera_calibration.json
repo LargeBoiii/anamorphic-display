@@ -1,0 +1,40 @@
+{
+  "device": null,
+  "device_name_hint": "C270",
+  "frame_width": 1280,
+  "frame_height": 720,
+  "fps": 30,
+  "circle_center": [
+    0.5465625524520874,
+    0.5583333969116211
+  ],
+  "circle_radius": 0.2752222418785095,
+  "fov_deg": 180.0,
+  "projection": "equidistant",
+  "camera_pos": [
+    0.0,
+    3.0,
+    0.0
+  ],
+  "yaw_deg": 161.5160902849022,
+  "world_unit_m": 0.06,
+  "ipd_m": 0.063,
+  "face_width_m": 0.14,
+  "eye_height_world": 2.2,
+  "size_weight": 1.0,
+  "height_weight": 0.0,
+  "adaptive_eye_height": true,
+  "min_height": 0.3,
+  "max_height": 10.0,
+  "min_radius": 0.6,
+  "max_radius": 15.0,
+  "view_count": 8,
+  "view_polar_deg": 65.0,
+  "view_fov_deg": 90.0,
+  "view_size": 288,
+  "score_threshold": 0.55,
+  "nms_threshold": 0.3,
+  "hold_timeout_s": 0.6,
+  "kalman_accel_std": 4.0,
+  "kalman_measurement_std": 0.45
+}

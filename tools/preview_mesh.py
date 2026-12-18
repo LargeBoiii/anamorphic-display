@@ -30,11 +30,12 @@ while not pr.window_should_close():
     pr.clear_background((38, 40, 46, 255))
     pr.begin_mode_3d(camera)
     pr.draw_grid(20, 0.5)
-    for face in mesh.faces:
+    for fi, face in enumerate(mesh.faces):
         pts = [mesh.vertices[i] for i in face]
+        base, _ = mesh.face_paint(fi)
         for k in range(1, len(pts) - 1):
             pr.draw_triangle_3d(pts[0], pts[k], pts[k + 1],
-                                (*mesh.base, 255))
+                                (*base, 255))
     for a, b in mesh.edges:
         pr.draw_line_3d(mesh.vertices[a], mesh.vertices[b],
                         (25, 27, 33, 255))

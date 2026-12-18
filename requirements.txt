@@ -1,0 +1,4 @@
+raylib>=6.0.1.0
+pillow>=10.0
+numpy>=2.0
+opencv-python-headless>=4.10

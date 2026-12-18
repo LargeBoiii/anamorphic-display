@@ -2,10 +2,10 @@
 
 `PoseProvider` is the single integration point that supplies the viewer's
 eye position, in world units relative to the mirror axis (the same frame
-as `EYE` in main.py). Today the only implementation moves the eye
-manually with the keyboard; when head tracking lands, a camera provider
-will implement the same interface and reuse the screen <-> world mapping
-helpers below to convert tracker pixels into the same world frame.
+as `EYE` in main.py). `ManualPoseProvider` moves the eye with the keyboard;
+`TrackedPoseProvider` in `tracking.py` supplies the same interface from
+the fisheye camera face tracker. The screen <-> world mapping helpers below
+remain available for providers that work in screen pixels.
 """
 
 import math
@@ -33,6 +33,13 @@ class PoseProvider:
     def get_eye(self):
         """Current eye position (x, y, z) or None."""
         raise NotImplementedError
+
+    def get_status(self):
+        """Optional status snapshot for the HUD; None for simple providers."""
+        return None
+
+    def close(self):
+        """Optional cleanup hook (camera/thread release)."""
 
 
 def world_to_screen(p, s, cx, cy):
@@ -107,3 +114,8 @@ class ManualPoseProvider(PoseProvider):
 
     def get_eye(self):
         return tuple(self.eye)
+
+    def set_eye(self, eye):
+        """Move the simulated eye (used when switching from tracking)."""
+        self.eye = [float(c) for c in eye]
+        self._clamp()
